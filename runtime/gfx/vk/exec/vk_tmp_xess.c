@@ -19,7 +19,7 @@
 #endif
 
 #define XESS_TYPES_ONLY
-#include "xess/xess_vk.h"
+#include "xess_vk.h"
 
 #include "cfg.h"
 #include "host.h"

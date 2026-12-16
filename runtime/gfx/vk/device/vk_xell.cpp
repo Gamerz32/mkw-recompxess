@@ -39,7 +39,7 @@ void vk_xell_shutdown(void) {}
 #include <windows.h>
 #include <d3d12.h>
 
-#include "xell/xell_d3d12.h"
+#include "xell_d3d12.h"
 
 typedef xell_result_t (*PFN_xellD3D12CreateContext)(ID3D12Device *, xell_context_handle_t *);
 typedef xell_result_t (*PFN_xellDestroyContext)(xell_context_handle_t);

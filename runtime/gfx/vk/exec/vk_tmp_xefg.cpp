@@ -45,7 +45,7 @@ void vk_tmp_xefg_shutdown(void) {}
 #include <d3d12.h>
 #include <dxgi1_4.h>
 
-#include "xess_fg/xefg_swapchain_d3d12.h"
+#include "xefg_swapchain_d3d12.h"
 
 #define XEFG_BB_COUNT 4
 #define XEFG_MAX_PRESENTED 8
