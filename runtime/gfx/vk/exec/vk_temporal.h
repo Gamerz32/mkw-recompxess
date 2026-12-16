@@ -9,7 +9,7 @@
 #include "vk.h"
 #include "vk_exec.h"
 
-enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };   // FSR4 appended: the others keep their numbers
+enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4, VK_TMP_XESS };   // appended: earlier values keep their numbers
 
 int vk_tmp_engine(void);   // the engine the setting asks for now (VK_TMP_*)
 // The share of the screen's lines the 3D scene renders at for MKW_TEMPORAL_QUALITY, in thousandths; 1000 for native,
@@ -19,14 +19,15 @@ int vk_tmp_engine_usable(void);   // before the device: the engine asked for can
 // The last frame the upscaler made: its engine (VK_TMP_*; VK_TMP_OFF when none ran in the last half second), the 3D
 // size it took (w x h, with the game's dynamic resolution) and the picture it gave (ow x oh). Any thread (the
 // performance overlay).
-// *preset: DLSS's model letter ('J'...), 0 for FSR 3.1; *dflt (may be NULL): 1 when it is NVIDIA's default, whose
+// *preset: DLSS's model letter ('J'...), 0 for FSR 3.1/XeSS; *dflt (may be NULL): 1 when it is NVIDIA's default, whose
 // model is the one its SDK names for the quality mode (NGX has no query for it).
 int vk_tmp_upscale_sizes(uint32_t *w, uint32_t *h, uint32_t *ow, uint32_t *oh, char *preset, int *dflt);
 
-// Device creation (vk_device.c): what NGX needs, added to the lists; after the device exists, NGX and FFX come up.
+// Device creation (vk_device.c): what NGX/XeSS/D3D12 interop need, added to the lists; after the device exists, NGX and FFX come up.
 void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max);
 void vk_tmp_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensionProperties *have, uint32_t nhave,
                         const char **ext, uint32_t *n, uint32_t max);
+void vk_tmp_device_features(VkInstance inst, VkPhysicalDevice phys, void **features_chain);
 void vk_tmp_device_init(void);
 void vk_tmp_shutdown(void);   // before the device goes
 
@@ -112,5 +113,27 @@ int vk_tmp_fsr4_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRe
                         const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear, float zfar,
                         float fov_y, int hdr, float sharpness);
 void vk_tmp_ffx_shutdown(void);
+// Intel XeSS Super Resolution (vk_tmp_xess.c)
+int vk_tmp_xess_library_path(char *out, size_t cap);
+int vk_tmp_xess_load(void);
+int vk_tmp_xess_available(void);
+int vk_tmp_xess_menu_state(void);
+int vk_tmp_xess_quality_for_name(const char *name);
+uint32_t vk_tmp_xess_init_flags(int hdr);
+void vk_tmp_xess_instance_exts(const char **ext, uint32_t *n, uint32_t max);
+void vk_tmp_xess_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensionProperties *have, uint32_t nhave,
+                             const char **ext, uint32_t *n, uint32_t max);
+void vk_tmp_xess_device_features(VkInstance inst, VkPhysicalDevice phys, void **features_chain);
+int vk_tmp_xess_upscale(VkCommandBuffer cb, const VkTmpPic *color, const VkTmpPic *depth, const VkTmpPic *mv,
+                        const VkTmpPic *out, float jx, float jy, int reset, int hdr, unsigned view);
+void vk_tmp_xess_shutdown(void);
+// Intel XeSS Frame Generation (vk_tmp_xefg.cpp, Windows Vulkan <-> D3D12 interop)
+int vk_tmp_xefg_available(void);
+int vk_tmp_xefg_menu_state(void);
+int vk_tmp_xefg_max(void);
+int vk_tmp_xefg(VkCommandBuffer cb, const VkTmpFgInputs *in, const VkTmpPic *bb, const VkTmpPic *hl,
+                const VkTmpPic *out, int count);
+int vk_tmp_xefg_wait_sem(VkSemaphore *sem, uint64_t *val);
+void vk_tmp_xefg_shutdown(void);
 // fn(arg) once the GPU is done with the submission being recorded (at once outside a recording)
 void vk_tmp_defer(void (*fn)(void *), void *arg);

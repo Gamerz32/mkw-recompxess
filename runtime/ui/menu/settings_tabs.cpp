@@ -369,13 +369,16 @@ static void engine_note(int state) {
 // publishes no .so, and FSR 4's is the player's own (AMD publishes none). FSR 4 on Windows takes FSR 3.1's files: AMD's
 // SDK 2.4.0 library holds both.
 static void libs_wanted(char *want, size_t cap, bool nv, const char *t, bool fg, const char *e, bool renhdrum,
-                        bool windows) {
+                        bool xell, bool windows) {
     auto add = [&](const char *f) { snprintf(want + strlen(want), cap - strlen(want), "%s%s", *want ? "," : "", f); };
     if (nv && !strcmp(t, "dlss")) add("dlss");
     if (fg && nv && !strcmp(e, "dlss")) add("dlssg");
     if (!windows) return;
     if (!strcmp(t, "fsr3") || !strcmp(t, "fsr4")) add("fsr3");
+    if (!strcmp(t, "xess")) add("xess");
     if (fg && !strcmp(e, "fsr3")) add("fsr3,fsr3fg");
+    if (fg && !strcmp(e, "xefg")) add("xefg,xell");
+    if (xell && !(fg && !strcmp(e, "xefg"))) add("xell");
     if (renhdrum) add("renhdrum");
 }
 
@@ -390,7 +393,8 @@ static void libs_sync(void) {
 #endif
     char want[64] = "";
     libs_wanted(want, sizeof want, nv, cfg_value("MKW_TEMPORAL"), strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0,
-                cfg_value("MKW_FG_ENGINE"), !strcmp(cfg_value("MKW_RENHDRUM"), "1"), windows);
+                cfg_value("MKW_FG_ENGINE"), !strcmp(cfg_value("MKW_RENHDRUM"), "1"),
+                !strcmp(cfg_value("MKW_XELL"), "on"), windows);
     static char last[64];
     if (!strcmp(want, last)) return;
     snprintf(last, sizeof last, "%s", want);
@@ -419,16 +423,18 @@ static void libs_note(const char *feature, const char *name, int state) {
 // The note under the upscaler row for the engine t picked: its library's download, or what vk_tmp_menu_state says
 // (state, engine_note). FSR 4 on Windows shows the download of FSR 3.1's files under its own name. no_library: Linux's
 // FSR 4 without its library, which AMD does not publish: where one goes, read at the next start.
-static void temporal_note(const char *t, const char *const names[4], int state, bool no_library) {
-    bool fsr4 = !strcmp(t, "fsr4"), dlss = !strcmp(t, "dlss");
+static void temporal_note(const char *t, const char *const names[5], int state, bool no_library) {
+    bool fsr4 = !strcmp(t, "fsr4"), dlss = !strcmp(t, "dlss"), xess = !strcmp(t, "xess");
     if (fsr4 && no_library) {
         opt_text(UI_MENU_FSR4_LINUX_LIBRARY, true);
         return;
     }
-    libs_note(dlss ? "dlss" : "fsr3", names[dlss ? 1 : fsr4 ? 3 : 2], state);
+    const char *feat = dlss ? "dlss" : xess ? "xess" : "fsr3";
+    int idx = dlss ? 1 : fsr4 ? 3 : xess ? 4 : 2;
+    libs_note(feat, names[idx], state);
 }
 
-// DLSS, FSR 3.1 or FSR 4 in the place of the game's upscale (gfx/vk/exec/vk_temporal.c), live
+// DLSS, FSR 3.1, FSR 4 or XeSS in the place of the game's upscale (gfx/vk/exec/vk_temporal.c), live
 #ifndef _WIN32
 // Whether fsr4's library is nowhere it is looked for (Linux), looked up again only when a setting changes: the row
 // asked on every frame of the open menu, one or two access() calls each (review of #1173). Picking fsr4 or setting
@@ -447,9 +453,9 @@ static bool fsr4_library_missing(void) {
 #endif
 
 static void row_temporal(void) {
-    static const char *const vals[] = {"off", "dlss", "fsr3", "fsr4"};
-    const char *names[4] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4"};
-    opt_choice_list("MKW_TEMPORAL", UI_MENU_TEMPORAL, vals, names, 4, UI_MENU_TEMPORAL_DESC);
+    static const char *const vals[] = {"off", "dlss", "fsr3", "fsr4", "xess"};
+    const char *names[5] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4", "Intel XeSS"};
+    opt_choice_list("MKW_TEMPORAL", UI_MENU_TEMPORAL, vals, names, 5, UI_MENU_TEMPORAL_DESC);
     libs_sync();
     const char *t = cfg_value("MKW_TEMPORAL");
     bool no_library = false;   // Windows: FSR 4 is in AMD's own library, fetched with FSR 3.1's files
@@ -460,9 +466,9 @@ static void row_temporal(void) {
 }
 
 // The quality row's 100 % entry for the upscaler t picked, by the name its maker gives the mode: NVIDIA's DLAA; AMD's
-// "Native AA" for FSR 3.1 and FSR 4 (FSR's quality modes, AMD's documentation). No engine picked: the text it had.
+// "Native AA" for FSR 3.1 and FSR 4; Intel's "Native AA" for XeSS. No engine picked: the text it had.
 static UiTextId native_quality_label(const char *t) {
-    return !strcmp(t, "fsr3") || !strcmp(t, "fsr4") ? UI_MENU_TQ_NATIVE_AA : UI_MENU_TQ_NATIVE;
+    return !strcmp(t, "fsr3") || !strcmp(t, "fsr4") || !strcmp(t, "xess") ? UI_MENU_TQ_NATIVE_AA : UI_MENU_TQ_NATIVE;
 }
 
 static void tab_graphics(float scale) {
@@ -537,12 +543,14 @@ static void tab_graphics(float scale) {
         if (vk_fg_uneven()) opt_text(UI_MENU_FRAMEGEN_UNEVEN, true);   // a fixed factor that judders on this screen
     }
     {   // who makes those frames (gfx/vk/device/vk_framegen.c, gfx/vk/exec/vk_temporal.c), live
-        static const char *const vals[] = {"flow", "dlss", "fsr3"};
-        const char *names[3] = {"MKW Recomp", "NVIDIA DLSS", "AMD FSR 3.1"};
-        opt_choice_list("MKW_FG_ENGINE", UI_MENU_FG_ENGINE, vals, names, 3, UI_MENU_FG_ENGINE_DESC);
+        static const char *const vals[] = {"flow", "dlss", "fsr3", "xefg"};
+        const char *names[4] = {"MKW Recomp", "NVIDIA DLSS", "AMD FSR 3.1", "Intel XeSS-FG"};
+        opt_choice_list("MKW_FG_ENGINE", UI_MENU_FG_ENGINE, vals, names, 4, UI_MENU_FG_ENGINE_DESC);
         libs_sync();
-        bool dlss = !strcmp(cfg_value("MKW_FG_ENGINE"), "dlss");
-        libs_note(dlss ? "dlssg" : "fsr3fg", names[dlss ? 1 : 2], vk_tmp_menu_state("MKW_FG_ENGINE"));
+        const char *e = cfg_value("MKW_FG_ENGINE");
+        bool dlss = !strcmp(e, "dlss"), xefg = !strcmp(e, "xefg");
+        libs_note(dlss ? "dlssg" : xefg ? "xefg" : "fsr3fg", names[dlss ? 1 : xefg ? 3 : 2],
+                  vk_tmp_menu_state("MKW_FG_ENGINE"));
     }
     {   // NVIDIA Reflex (gfx/vk/device/vk_reflex_frame.c), live
         static const char *const vals[] = {"off", "on", "boost"};
@@ -555,6 +563,13 @@ static void tab_graphics(float scale) {
         const char *names[2] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_ON)};
         opt_choice_list("MKW_ANTILAG", UI_MENU_ANTILAG, vals, names, 2, UI_MENU_ANTILAG_DESC);
         engine_note(vk_al_menu_state());
+    }
+    {   // Intel Xe Low Latency (gfx/vk/device/vk_xell.cpp): Windows D3D12 interop, after a restart the first time
+        static const char *const vals[] = {"off", "on"};
+        const char *names[2] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_ON)};
+        opt_choice_list("MKW_XELL", UI_MENU_XELL, vals, names, 2, UI_MENU_XELL_DESC);
+        libs_sync();
+        libs_note("xell", "Intel XeLL", vk_xell_menu_state());
     }
     opt_toggle("MKW_VRR", UI_MENU_VRR, UI_MENU_VRR_DESC);   // gfx/vk/device/vk_framegen.c fits, live
     opt_toggle("MKW_LOW_LATENCY", UI_MENU_LOW_LATENCY, UI_MENU_LOW_LATENCY_DESC);   // core/boot/frame_jit.c, live

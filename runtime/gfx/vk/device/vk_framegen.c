@@ -779,6 +779,12 @@ static int fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int 
         int got = 0;
         if (eng == 1) {
             got = vk_tmp_dlssg(cb, vk_fg_game_frame, in_pic, in_hl, outs, made);
+        } else if (eng == 3) {
+            VkTmpFgInputs in;
+            if (have_fgin || vk_tmp_fg_inputs(vk_fg_game_frame, &in)) {
+                if (have_fgin) in = fgin;
+                got = vk_tmp_xefg(cb, &in, in_pic, in_hl, outs, made);
+            }
         } else {
             VkTmpFgInputs in;
             if (have_fgin || vk_tmp_fg_inputs(vk_fg_game_frame, &in)) {
@@ -836,7 +842,9 @@ static int fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int 
         made = provider_made(got, fallback_made);
         if (got) {
             static int last_eng = -1;
-            if (last_eng != eng) last_eng = eng, rt_log("vk: frame generation by %s", eng == 1 ? "DLSS Frame Generation" : "FSR 3.1");
+            if (last_eng != eng)
+                last_eng = eng, rt_log("vk: frame generation by %s",
+                                       eng == 1 ? "DLSS Frame Generation" : eng == 3 ? "XeSS Frame Generation" : "FSR 3.1");
             made = got;
             mem_barrier(cb);
             if (own) {   // the game frame's HUD over each made frame
@@ -865,7 +873,7 @@ static int fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int 
             static int told;
             if (!told++)
                 rt_log("vk: %s made no frame; the native flow falls back to %dx",
-                       eng == 1 ? "DLSS Frame Generation" : "FSR 3.1", made + 1);
+                       eng == 1 ? "DLSS Frame Generation" : eng == 3 ? "XeSS Frame Generation" : "FSR 3.1", made + 1);
         }
     }
     // the luma levels the flow searches: this frame's, and the last frame's when it went to an engine (none made then)
@@ -939,7 +947,7 @@ static int vrr(void) { return cfg_bool("MKW_VRR"); }
 
 static int fg_engine(void) {
     const char *v = cfg_value("MKW_FG_ENGINE");
-    return !strcmp(v, "dlss") ? 1 : !strcmp(v, "fsr3") ? 2 : 0;
+    return !strcmp(v, "dlss") ? 1 : !strcmp(v, "fsr3") ? 2 : !strcmp(v, "xefg") ? 3 : 0;
 }
 
 // The selected provider's total pictures per game frame (generated + source). DLSS's maximum is a device capability.
@@ -954,8 +962,8 @@ static int provider_mult(void) {
     // on the menu thread as well. An unavailable provider returns no picture at evaluation and fg_record falls back to
     // the full native factor.
     if (eng == 2) return 2;
-    if (eng == 1) {
-        int generated = vk_tmp_ngx_fg_max();
+    if (eng == 1 || eng == 3) {
+        int generated = eng == 1 ? vk_tmp_ngx_fg_max() : vk_tmp_xefg_max();
         if (generated >= VK_FG_MAX - 1) return VK_FG_MAX;
         if (generated > 0) return generated + 1;
     }
@@ -1466,25 +1474,39 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
         VkSubmitInfo2 xsi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .waitSemaphoreInfoCount = F.fval && xwait ? 1u : 0u,
                              .pWaitSemaphoreInfos = &xw, .commandBufferInfoCount = 1, .pCommandBufferInfos = &xi,
                              .signalSemaphoreInfoCount = 1, .pSignalSemaphoreInfos = &xs};
-        VkSemaphoreSubmitInfo waits[2] = {fw};
+        VkSemaphoreSubmitInfo waits[3] = {fw};
         si.waitSemaphoreInfoCount = 1, si.pWaitSemaphoreInfos = waits;
         si.signalSemaphoreInfoCount = 1, si.pSignalSemaphoreInfos = &fs;
+        VkSemaphore xefg_sem = VK_NULL_HANDLE;
+        uint64_t xefg_val = 0;
+        if (vk_tmp_xefg_wait_sem(&xefg_sem, &xefg_val)) {
+            waits[si.waitSemaphoreInfoCount++] = (VkSemaphoreSubmitInfo){
+                .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = xefg_sem, .value = xefg_val,
+                .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+        }
         vk_queue_lock();
         r = vkQueueSubmit2(c->gfx_queue, 1, &xsi, VK_NULL_HANDLE);
         if (r == VK_SUCCESS) {
             F.xval++;
             if (F.of_active) {
                 if (!vk_of_submit(F.xsem, F.xval, &F.of_result)) rt_fatal("vk: hardware optical-flow submit failed");
-                waits[1] = (VkSemaphoreSubmitInfo){.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+                waits[si.waitSemaphoreInfoCount++] = (VkSemaphoreSubmitInfo){.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
                     .semaphore = F.of_result.ready, .value = F.of_result.value,
                     .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
-                si.waitSemaphoreInfoCount = 2;
             }
             r = vkQueueSubmit2(c->fg_queue, 1, &si, F.fence[slot]);
         }
         if (r == VK_SUCCESS) F.fval++;
         vk_queue_unlock();
     } else {
+        VkSemaphore xefg_sem = VK_NULL_HANDLE;
+        uint64_t xefg_val = 0;
+        VkSemaphoreSubmitInfo xw = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+                                    .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+        if (vk_tmp_xefg_wait_sem(&xefg_sem, &xefg_val)) {
+            xw.semaphore = xefg_sem, xw.value = xefg_val;
+            si.waitSemaphoreInfoCount = 1, si.pWaitSemaphoreInfos = &xw;
+        }
         vk_queue_lock();
         r = vkQueueSubmit2(c->gfx_queue, 1, &si, F.fence[slot]);
         vk_queue_unlock();

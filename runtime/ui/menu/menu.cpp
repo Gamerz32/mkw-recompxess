@@ -567,8 +567,10 @@ static float perf_gb(float mb) { return mb < 0 ? -1 : mb / 1024; }
 // MKW_RESOLUTION applied at start, sdk/fs/romfs_res.c: the scene at those lines, 16:9), how the present scales the image to
 // the window (gfx_present.c, the last present) and the presentation mode in use.
 // The upscaler that made the frame, as vk_tmp_upscale_sizes gives it (vk_temporal.h's VK_TMP_DLSS 1, VK_TMP_FSR3 2,
-// VK_TMP_FSR4 3): the engine that ran, so FSR 3.1 where it ran in FSR 4's place.
-static const char *upscale_engine_name(int up) { return up == 1 ? "DLSS" : up == 3 ? "FSR 4" : "FSR 3.1"; }
+// VK_TMP_FSR4 3, VK_TMP_XESS 4): the engine that ran, so FSR 3.1 where it ran in FSR 4's place.
+static const char *upscale_engine_name(int up) {
+    return up == 1 ? "DLSS" : up == 3 ? "FSR 4" : up == 4 ? "XeSS" : "FSR 3.1";
+}
 
 // With DLSS, FSR 3.1 or FSR 4 running, one more line: the 3D size the upscaler took this frame (the game's dynamic
 // resolution moves it) and the picture it made.

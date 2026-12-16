@@ -67,14 +67,15 @@ static struct {
     float jsign[2], sharp, cas;
 } T = {.cfg_seen = ~0u};
 static struct { int dlss; } N;
-static int version, ffx_ok = 1, fsr4_ok = 1, fsr4_loads, vk_usnap_host_wanted;
+static int version, ffx_ok = 1, fsr4_ok = 1, xess_ok = 1, fsr4_loads, vk_usnap_host_wanted;
 static const char *temporal = "off";
 static unsigned cfg_version(void) { return (unsigned)version; }
 static int vk_tmp_engine(void) {
-    return !strcmp(temporal, "dlss") ? 1 : !strcmp(temporal, "fsr3") ? 2 : !strcmp(temporal, "fsr4") ? 3 : 0;
+    return !strcmp(temporal, "dlss") ? 1 : !strcmp(temporal, "fsr3") ? 2 : !strcmp(temporal, "fsr4") ? 3 : !strcmp(temporal, "xess") ? 4 : 0;
 }
 static int vk_tmp_ffx_load(void) { return ffx_ok; }
 static int vk_tmp_fsr4_load(const char **why) { (void)why; fsr4_loads++; return fsr4_ok; }
+static int vk_tmp_xess_available(void) { return xess_ok; }
 static int romfs_resolution_scene_permille(void) { return 667; }
 static int vk_tmp_scene_permille(void) { return 667; }
 static int cfg_bool(const char *k) { (void)k; return 0; }
@@ -92,8 +93,8 @@ static void rt_log(const char *fmt, ...) {
 #include "machine.inc"
 int main(int argc, char **argv) {
     (void)vk_usnap_host_wanted;   // read_cfg sets it; read here so clang's -Wunused-but-set-global passes
-    if (argc == 6 && !strcmp(argv[1], "engine")) {
-        printf("%d\n", engine_in_use(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5])));
+    if (argc == 7 && !strcmp(argv[1], "engine")) {
+        printf("%d\n", engine_in_use(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6])));
         return 0;
     }
     for (int i = 1; i < argc; i++) {
@@ -235,6 +236,7 @@ def engine(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("dlss", 1),
         ("fsr3", 2),
         ("fsr4", 3),  # appended: the others keep their numbers
+        ("xess", 4),
         ("fsr5", 0),  # a text the setting does not list: off, as cfg_value hands it over unchecked
     ],
 )
@@ -245,7 +247,7 @@ def test_the_settings_text_to_the_engine(engine: Path, value: str, number: int) 
 def test_the_setting_lists_fsr4() -> None:
     # the row of runtime/core/base/cfg.c: the console's default (off), live like the other engines
     row = re.search(r'S\("TEMPORAL", "display", "([^"]*)", "([^"]*)", (\w+)\)', CFG.read_text(encoding="utf-8"))
-    assert row and row.groups() == ("off", "off|dlss|fsr3|fsr4", "LIVE")
+    assert row and row.groups() == ("off", "off|dlss|fsr3|fsr4|xess", "LIVE")
 
 
 @pytest.fixture(scope="module")
@@ -257,20 +259,22 @@ def machine(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return srccut.build(tmp_path_factory.mktemp("vk_tmp_machine"), MACHINE, {"machine.inc": cut}, flags=flags)
 
 
-# engine_in_use(asked, dlss_ok, fsr3_ok, fsr4_ok), one row each: 0 off, 1 DLSS, 2 FSR 3.1, 3 FSR 4
+# engine_in_use(asked, dlss_ok, fsr3_ok, fsr4_ok, xess_ok), one row each: 0 off, 1 DLSS, 2 FSR 3.1, 3 FSR 4, 4 XeSS
 @pytest.mark.parametrize(
     ("args", "engine"),
     [
-        ((3, 0, 1, 1), 3),  # fsr4, and it can run
-        ((3, 0, 0, 1), 3),  # fsr4 runs without the FSR 3.1 it would fall back to
-        ((3, 0, 1, 0), 2),  # fsr4 cannot run, FSR 3.1 can: FSR 3.1 in its place
-        ((3, 0, 0, 0), 0),  # neither
-        ((2, 0, 1, 0), 2),  # fsr3 is FSR 3.1 whatever FSR 4 can do
-        ((2, 0, 1, 1), 2),
-        ((2, 0, 0, 1), 0),  # fsr3 without FSR 3.1: off, as before
-        ((1, 1, 1, 1), 1),  # DLSS as before
-        ((1, 0, 1, 1), 0),
-        ((0, 1, 1, 1), 0),
+        ((4, 0, 1, 1, 1), 4),  # xess, and it can run
+        ((4, 1, 1, 1, 0), 0),  # xess unavailable: off
+        ((3, 0, 1, 1, 0), 3),  # fsr4, and it can run
+        ((3, 0, 0, 1, 0), 3),  # fsr4 runs without the FSR 3.1 it would fall back to
+        ((3, 0, 1, 0, 0), 2),  # fsr4 cannot run, FSR 3.1 can: FSR 3.1 in its place
+        ((3, 0, 0, 0, 0), 0),  # neither
+        ((2, 0, 1, 0, 0), 2),  # fsr3 is FSR 3.1 whatever FSR 4 can do
+        ((2, 0, 1, 1, 0), 2),
+        ((2, 0, 0, 1, 0), 0),  # fsr3 without FSR 3.1: off, as before
+        ((1, 1, 1, 1, 1), 1),  # DLSS as before
+        ((1, 0, 1, 1, 1), 0),
+        ((0, 1, 1, 1, 1), 0),
     ],
 )
 def test_the_engine_in_use(machine: Path, args: tuple[int, ...], engine: int) -> None:
@@ -327,7 +331,12 @@ static int ffx_ok, fsr4_ok, has_device, lib_found;
 static const char *cfg_value(const char *key) { (void)key; return value; }
 static int vk_tmp_ffx_load(void) { return ffx_ok; }
 static int vk_tmp_fsr4_load(const char **why) { if (why) *why = fsr4_why; return fsr4_ok; }
+#define PLAT_PATH_MAX 4096
 static int vk_tmp_fsr4_library_path(char *out, size_t cap) { if (cap) *out = 0; return lib_found; }
+static int vk_tmp_xess_library_path(char *out, size_t cap) { if (cap) *out = 0; return lib_found; }
+static int vk_tmp_xess_load(void) { return 0; }
+static int vk_tmp_xess_menu_state(void) { return lib_found ? 0 : 2; }
+static int vk_tmp_xefg_menu_state(void) { return lib_found ? 0 : 2; }
 typedef struct { struct { uint32_t vendorID; } props; } VkCtx;
 static const VkCtx amd = {{0x1002}};
 static const VkCtx *vk_ctx(void) { return has_device ? &amd : NULL; }

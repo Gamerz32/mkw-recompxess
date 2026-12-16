@@ -55,6 +55,7 @@
 #include "tmp_cas_spv.h"
 #include "tmp_mv_spv.h"
 #include "vk.h"
+#include "vk_d3d12_bridge.h"
 #include "vk_draw_internal.h"
 #include "vk_exec.h"
 #include "vk_rec.h"
@@ -75,6 +76,7 @@ int vk_tmp_engine(void) {
     return !strcmp(v, "dlss")   ? VK_TMP_DLSS
            : !strcmp(v, "fsr3") ? VK_TMP_FSR3
            : !strcmp(v, "fsr4") ? VK_TMP_FSR4
+           : !strcmp(v, "xess") ? VK_TMP_XESS
                                 : VK_TMP_OFF;
 }
 
@@ -313,6 +315,10 @@ int vk_tmp_engine_usable(void) {
         char path[4096];
         return vk_tmp_ffx_load() || vk_tmp_fsr4_library_path(path, sizeof path);
     }
+    if (e == VK_TMP_XESS) {
+        char path[PLAT_PATH_MAX];
+        return vk_tmp_xess_library_path(path, sizeof path) || vk_tmp_xess_load();
+    }
     if (e != VK_TMP_DLSS || !core_load()) return 0;
 #ifdef _WIN32
     char path[MAX_PATH];
@@ -351,6 +357,8 @@ int vk_tmp_menu_state(const char *key) {
     const char *v = cfg_value(key);
     int fg = !strcmp(key, "MKW_FG_ENGINE");
     if (!strcmp(v, "fsr3")) return vk_tmp_ffx_load() ? 0 : 2;
+    if (!strcmp(v, "xess")) return vk_tmp_xess_menu_state();
+    if (!strcmp(v, "xefg")) return vk_tmp_xefg_menu_state();
     if (!strcmp(v, "fsr4")) {
         const char *why = NULL;
         if (vk_tmp_fsr4_load(&why)) return 0;
@@ -395,6 +403,7 @@ static char fg_names[16][VK_MAX_EXTENSION_NAME_SIZE];   // kept: NGX's list may 
 static int fg_nnames;
 
 void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max) {
+    vk_tmp_xess_instance_exts(ext, n, max);
     unsigned ni = 0, nd = 0;
     const char **ie = NULL, **de = NULL;
     if (!core_load() || !NGX_OK(N.req_ext(&ni, &ie, &nd, &de))) return;
@@ -420,6 +429,8 @@ void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max) {
 static char fgd_names[16][VK_MAX_EXTENSION_NAME_SIZE];
 void vk_tmp_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensionProperties *have, uint32_t nhave,
                         const char **ext, uint32_t *n, uint32_t max) {
+    vk_tmp_xess_device_exts(inst, phys, have, nhave, ext, n, max);
+    vk_d3d12_device_exts(have, nhave, ext, n, max);
     unsigned ni = 0, nd = 0;
     const char **ie = NULL, **de = NULL;
     if (!core_load() || !NGX_OK(N.req_ext(&ni, &ie, &nd, &de))) return;
@@ -451,6 +462,10 @@ void vk_tmp_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensio
         if (!ok) rt_log("temporal: the device lacks %s, which NGX asks for", want[i]);
         else if (!listed(ext, *n, want[i]) && *n < max) ext[(*n)++] = want[i];
     }
+}
+
+void vk_tmp_device_features(VkInstance inst, VkPhysicalDevice phys, void **features_chain) {
+    vk_tmp_xess_device_features(inst, phys, features_chain);
 }
 
 static int vtable_ok(void) {
@@ -645,8 +660,9 @@ static int smaa_pass(const GfxShader *fs) {
 
 // The engine that runs for the one the setting asks: DLSS or FSR 3.1 when it came up, else off; FSR 4 when it can run
 // here, else FSR 3.1 in its place (AMD's API on Windows, the compiled-in SDK on Linux: the same inputs), else off.
-static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok) {
+static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok, int xess_ok) {
     if (asked == VK_TMP_DLSS) return dlss_ok ? VK_TMP_DLSS : VK_TMP_OFF;
+    if (asked == VK_TMP_XESS) return xess_ok ? VK_TMP_XESS : VK_TMP_OFF;
     if (asked == VK_TMP_FSR4 && fsr4_ok) return VK_TMP_FSR4;
     if (asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4) return fsr3_ok ? VK_TMP_FSR3 : VK_TMP_OFF;
     return VK_TMP_OFF;
@@ -658,7 +674,7 @@ static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok) {
 static void fsr4_failed(void) {
     if (T.fsr4_failed) return;
     T.fsr4_failed = 1;
-    T.engine = engine_in_use(VK_TMP_FSR4, 0, vk_tmp_ffx_load(), 0);
+    T.engine = engine_in_use(VK_TMP_FSR4, 0, vk_tmp_ffx_load(), 0, 0);
     rt_log("ffx[fsr4]: FSR 4 did not run: %s until MKW_TEMPORAL changes",
            T.engine == VK_TMP_FSR3 ? "FSR 3.1 in its place" : "the game's own upscale");
 }
@@ -672,7 +688,8 @@ static void read_cfg(void) {
     if (asked != T.asked) T.asked = asked, T.fsr4_failed = 0;
     int fsr = asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4;   // AMD's library is loaded only for them
     T.engine = engine_in_use(asked, N.dlss, fsr && vk_tmp_ffx_load(),
-                             asked == VK_TMP_FSR4 && !T.fsr4_failed && vk_tmp_fsr4_load(NULL));
+                             asked == VK_TMP_FSR4 && !T.fsr4_failed && vk_tmp_fsr4_load(NULL),
+                             asked == VK_TMP_XESS && vk_tmp_xess_available());
     // the camera block from each submission's own copy (vk_usnap_peek): a host copy of every uniform snapshot, off in
     // main, so only once an engine runs (it stays on after)
     if (T.engine != VK_TMP_OFF) vk_usnap_host_wanted = 1;
@@ -697,6 +714,7 @@ static void read_cfg(void) {
            T.engine == VK_TMP_DLSS   ? "DLSS"
            : T.engine == VK_TMP_FSR3 ? "FSR 3.1"
            : T.engine == VK_TMP_FSR4 ? "FSR 4"
+           : T.engine == VK_TMP_XESS ? "XeSS"
                                      : "off",
            cfg_value("MKW_TEMPORAL"),
            cfg_value("MKW_TEMPORAL_QUALITY"), vk_tmp_scene_permille(), T.kart ? ", kart kept still" : "",
@@ -784,7 +802,9 @@ unsigned vk_tmp_ffx_view;
 // own upscale: run on a quadrant it drew it over the whole screen and mixed the views' histories, and its jitter shook
 // the karts (#1145, #1222: Windows, FSR 3.1; clean with `temporal = off`). FSR 4 keeps its contexts by size, as AMD's
 // Windows DLL does.
-static int splits_views(int engine) { return engine == VK_TMP_DLSS || (FSR_SPLIT && engine == VK_TMP_FSR3); }
+static int splits_views(int engine) {
+    return engine == VK_TMP_DLSS || engine == VK_TMP_XESS || (FSR_SPLIT && engine == VK_TMP_FSR3);
+}
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
@@ -1785,6 +1805,11 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
             ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
             if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
         }
+    } else if (T.engine == VK_TMP_XESS) {
+        VkTmpPic rc = {color->image, cview, color->format, w, h}, rz = {Z->img, Z->view, VK_FORMAT_R32_SFLOAT, w, h},
+                 rm = {MV->img, MV->view, VK_FORMAT_R16G16_SFLOAT, w, h}, ro = {R.outimg.img, R.outimg.view, of, uw, uh};
+        ok = vk_tmp_xess_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, hdr, view);
+        if (!ok && T.fails++ < 4) rt_log("temporal: XeSS upscale failed");
     }
     VkImage pic = R.outimg.img;   // what goes to the screen target: the upscaler's picture, or CAS's of it
     if (ok && T.cas >= 0.f && T.debug != 1 && cas_init() && own_image(&R.casimg, uw, uh, of) &&
@@ -1954,6 +1979,8 @@ void vk_tmp_shutdown(void) {
         if (FC[i].feat && N.release) N.release(FC[i].feat), FC[i].feat = NULL;
     dlssg_release();
     vk_tmp_ffx_shutdown();
+    vk_tmp_xess_shutdown();
+    vk_tmp_xefg_shutdown();
     Own *o[] = {&R.mvs[0], &R.mvs[1], &R.mvs[2], &R.outimg, &R.zs[0], &R.zs[1], &R.zs[2], &R.big, &R.prevc, &R.casimg,
                 &HL.snap, &R.split_mv, &R.split_z};
     if (HL.out) vmaDestroyImage(c->vma, HL.out, HL.out_mem), HL.out = VK_NULL_HANDLE;

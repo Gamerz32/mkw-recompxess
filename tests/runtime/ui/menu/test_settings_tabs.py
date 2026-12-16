@@ -184,16 +184,16 @@ int main(int argc, char **argv) {
         row_temporal();
         printf("lookups %d\n", lookups);
     }
-    if (!strcmp(argv[1], "want")) {   // want NV TEMPORAL FG ENGINE RENHDRUM WINDOWS
+    if (!strcmp(argv[1], "want")) {   // want NV TEMPORAL FG ENGINE RENHDRUM XELL WINDOWS
         char want[64] = "";
         libs_wanted(want, sizeof want, argv[2][0] == '1', argv[3], argv[4][0] == '1', argv[5], argv[6][0] == '1',
-                    argv[7][0] == '1');
+                    argv[7][0] == '1', argv[8][0] == '1');
         printf("want '%s'\n", want);
     }
     if (!strcmp(argv[1], "native")) printf("%s\n", ids[native_quality_label(argv[2])]);
     if (!strcmp(argv[1], "note")) {   // note TEMPORAL STATE NO_LIBRARY [FETCHING_FEATURES]
         if (argc > 5) libs.running = 1, libs.done = 1, libs.total = 2, snprintf(libs.features, 64, "%s", argv[5]);
-        const char *names[4] = {"off", "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4"};
+        const char *names[5] = {"off", "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4", "Intel XeSS"};
         temporal_note(argv[2], names, atoi(argv[3]), argv[4][0] == '1');
     }
     return 0;
@@ -217,24 +217,28 @@ def lines(exe: Path, *args: str) -> list[str]:
     return r.stdout.splitlines()
 
 
-def test_the_upscaler_row_has_four_engines(upscaler_exe: Path) -> None:
+def test_the_upscaler_row_has_five_engines(upscaler_exe: Path) -> None:
     assert lines(upscaler_exe, "row")[0] == (
         "MKW_TEMPORAL UI_MENU_TEMPORAL UI_MENU_TEMPORAL_DESC: off=UI_MENU_PERF_OFF dlss=NVIDIA DLSS "
-        "fsr3=AMD FSR 3.1 fsr4=AMD FSR 4"
+        "fsr3=AMD FSR 3.1 fsr4=AMD FSR 4 xess=Intel XeSS"
     )
 
 
 @pytest.mark.parametrize(
     ("args", "want"),
     [
-        (("1", "fsr4", "0", "flow", "0", "1"), "fsr3"),  # Windows: AMD's SDK 2.4.0, FSR 3.1's files
-        (("1", "fsr4", "0", "flow", "0", "0"), ""),  # Linux: the player's own library, nothing fetched
-        (("1", "fsr3", "0", "flow", "0", "1"), "fsr3"),
-        (("1", "fsr3", "0", "flow", "0", "0"), ""),
-        (("1", "fsr4", "1", "dlss", "1", "1"), "dlssg,fsr3,renhdrum"),
-        (("1", "dlss", "1", "dlss", "0", "0"), "dlss,dlssg"),
-        (("0", "dlss", "1", "dlss", "0", "1"), ""),  # DLSS's files for an NVIDIA card only
-        (("1", "off", "1", "fsr3", "0", "1"), "fsr3,fsr3fg"),
+        (("1", "fsr4", "0", "flow", "0", "0", "1"), "fsr3"),  # Windows: AMD's SDK 2.4.0, FSR 3.1's files
+        (("1", "fsr4", "0", "flow", "0", "0", "0"), ""),  # Linux: the player's own library, nothing fetched
+        (("1", "fsr3", "0", "flow", "0", "0", "1"), "fsr3"),
+        (("1", "fsr3", "0", "flow", "0", "0", "0"), ""),
+        (("1", "xess", "0", "flow", "0", "0", "1"), "xess"),  # Windows: Intel XeSS DLL
+        (("1", "xess", "0", "flow", "0", "0", "0"), ""),  # Linux: no public XeSS .so
+        (("1", "xess", "1", "xefg", "0", "0", "1"), "xess,xefg,xell"),  # XeFG also fetches XeLL
+        (("0", "off", "0", "flow", "0", "1", "1"), "xell"),  # standalone XeLL on Windows
+        (("1", "fsr4", "1", "dlss", "1", "0", "1"), "dlssg,fsr3,renhdrum"),
+        (("1", "dlss", "1", "dlss", "0", "0", "0"), "dlss,dlssg"),
+        (("0", "dlss", "1", "dlss", "0", "0", "1"), ""),  # DLSS's files for an NVIDIA card only
+        (("1", "off", "1", "fsr3", "0", "0", "1"), "fsr3,fsr3fg"),
     ],
 )
 def test_the_libraries_the_picks_ask_for(upscaler_exe: Path, args: tuple[str, ...], want: str) -> None:
@@ -251,6 +255,8 @@ def test_the_libraries_the_picks_ask_for(upscaler_exe: Path, args: tuple[str, ..
         (("fsr4", "2", "0", "fsr3"), ["note fetching AMD FSR 4 50"]),  # Windows: FSR 3.1's files, under FSR 4's name
         (("fsr3", "2", "1"), ["note UI_MENU_NOT_AVAILABLE warn"]),  # the Linux text is FSR 4's only
         (("fsr3", "2", "0", "fsr3"), ["note fetching AMD FSR 3.1 50"]),
+        (("xess", "2", "0", "xess"), ["note fetching Intel XeSS 50"]),
+        (("xess", "1", "0"), ["note UI_MENU_AFTER_RESTART warn"]),
         (("dlss", "1", "0"), ["note UI_MENU_AFTER_RESTART warn"]),
     ],
 )

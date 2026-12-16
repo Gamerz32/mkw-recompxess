@@ -86,21 +86,23 @@ static const CfgRow rows[] = {
     S("FPCAM_PITCH", "display", "-18", "-45..20", LIVE),
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
     // game's 3D resolution (romfs_res.c) and applies at the next start
-    S("TEMPORAL", "display", "off", "off|dlss|fsr3|fsr4", LIVE),
+    S("TEMPORAL", "display", "off", "off|dlss|fsr3|fsr4|xess", LIVE),
     S("TEMPORAL_QUALITY", "display", "quality", "native|quality|balanced|performance|ultra", RESTART),
     S("TEMPORAL_SHARPNESS", "display", "20", "0..100", LIVE),
     S("CAS", "display", "off", "off|on", LIVE),
     S("CAS_SHARPNESS", "display", "50", "0..100", LIVE),
     S("TEMPORAL_KART", "display", "1", "0|1", LIVE),
     S("DLSS_PRESET", "display", "default", "default|j|k|l|m", LIVE),
-    // frame generation's engine: the port's own optical flow, DLSS Frame Generation or FSR 3.1 frame generation
-    S("FG_ENGINE", "display", "flow", "flow|dlss|fsr3", LIVE),
+    // frame generation's engine: the port's own optical flow, DLSS Frame Generation, FSR 3.1 or Intel XeSS-FG
+    S("FG_ENGINE", "display", "flow", "flow|dlss|fsr3|xefg", LIVE),
     // the HUD in DLSS-G's and FSR 3.1's made frames: the game frame's own laid over them (own), or the engine's own
     // handling of the picture without the HUD (engine; vk_framegen.c, fg_hud.comp)
     S("FG_HUD", "display", "own", "own|engine", LIVE),
     S("REFLEX", "display", "off", "off|on|boost", LIVE),
     // AMD Anti-Lag 2 through VK_AMD_anti_lag (vk_antilag.c): Reflex's counterpart on Radeon drivers
     S("ANTILAG", "display", "off", "off|on", LIVE),
+    // Intel Xe Low Latency through libxell.dll + Windows D3D12 interop bridge (vk_xell.cpp)
+    S("XELL", "display", "off", "off|on", LIVE),
     // Game
     S("LANG", "language", "", "ja|en-US|fr|de|it|es|zh-CN|ko|nl|pt|ru|zh-TW|en-GB|fr-CA|es-419|zh-Hans|zh-Hant|pt-BR|pl|th|ca|gl|eu", RESTART),
     S("OPERATION_MODE", "language", "docked", "docked|handheld", RESTART),

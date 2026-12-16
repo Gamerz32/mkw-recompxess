@@ -107,6 +107,7 @@ int vk_rfx_menu_state(void);
 // (gfx/vk/exec/vk_tmp_ffx.cpp) Linux: FSR 4's library found (its path in out, 1), the note under the upscaler row
 int vk_tmp_fsr4_library_path(char *out, size_t cap);
 int vk_al_menu_state(void);   // gfx/vk/device/vk_antilag.c
+int vk_xell_menu_state(void); // gfx/vk/device/vk_xell.cpp
 // (gfx/vk/mem/vk_headroom.c) a discrete GPU's VRAM at or past the driver's live budget: the note under the resolution
 int vk_vram_full(void);
 

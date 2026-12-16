@@ -195,7 +195,7 @@ NAMES = r"""
 #include <stdio.h>
 #include "names.inc"
 int main() {
-    for (int up = 1; up <= 3; up++) printf("%d %s\n", up, upscale_engine_name(up));
+    for (int up = 1; up <= 4; up++) printf("%d %s\n", up, upscale_engine_name(up));
     return 0;
 }
 """
@@ -209,4 +209,4 @@ def names_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_the_overlay_names_the_upscaler_that_ran(names_exe: Path) -> None:
-    assert out(names_exe) == ["1 DLSS", "2 FSR 3.1", "3 FSR 4"]
+    assert out(names_exe) == ["1 DLSS", "2 FSR 3.1", "3 FSR 4", "4 XeSS"]

@@ -23,7 +23,7 @@ STUBS = r"""
 #include <stdlib.h>
 #include <string.h>
 #define VK_FG_MAX 4
-enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };
+enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4, VK_TMP_XESS };
 static const char *setting;
 static const char *engine;
 static int temporal, ffx_available, ngx_generated;
@@ -40,6 +40,7 @@ static const char *cfg_value(const char *key) {
 static int vk_tmp_engine(void) { return temporal; }
 static int vk_tmp_ffx_load(void) { return ffx_available; }
 static int vk_tmp_ngx_fg_max(void) { return ngx_generated; }
+static int vk_tmp_xefg_max(void) { return ngx_generated; }
 static int turbo_speed(void) { return turbo; }
 static int ov_movie_playing(void) { return movie; }
 // the selector's measuring gates (MKW_FG_BENCH, MKW_FG_AB=ab), at their defaults: bench on, no A/B

@@ -29,6 +29,7 @@
 #include "nvn_api.h"
 #include "prof.h"
 #include "vk_antilag.h"
+#include "vk_xell.h"
 #include "vk_reflex_frame.h"
 #include "vk_temporal.h"
 #include "vk.h"
@@ -210,10 +211,12 @@ static void flip_main(void *arg) {
         wait_until(target);
         uint64_t t1 = kern_now_ns();
         vk_al_present(f.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
+        vk_xell_present_start(f.frame);
         uint64_t pid = vk_rfx_present_start(f.frame);   // Reflex: the game frame's present carries its id
         if (!pid) pid = vk_present_game_id(f.frame);   // (or the vblank phase's measure does)
         vk_lat_flip(f.slot, f.nf <= 1, 1, vk_present_flip_id(pid));   // MKW_LATENCY: the game's own picture
         vk_rfx_present_end(pid);
+        vk_xell_present_end(f.frame);
         trace_present(f.frame, t1, t0, target, f.queued, f.nf - 1);
         last_flip = t1;
         flips += (unsigned)f.nf, held += (unsigned)pace.held;
@@ -382,10 +385,12 @@ static void present_main(void *arg) {
         if (!nf) present_ready(target, f);   // MKW_PRESENT_READY: immediate presents of finished frames, spaced
         uint64_t t1 = kern_now_ns();
         vk_al_present(j.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
+        vk_xell_present_start(j.frame);
         uint64_t pid = vk_rfx_present_start(j.frame);   // Reflex: the game frame's present carries its id
         if (!pid) pid = vk_present_game_id(j.frame);   // (or the vblank phase's measure does)
         vk_lat_flip(j.at, nf <= 1, 1, vk_present_flip_id(pid));   // MKW_LATENCY: the game's own picture
         vk_rfx_present_end(pid);
+        vk_xell_present_end(j.frame);
         // MKW_TRACE=present: one line per present: the host present's interval, the interval of the game's present
         // calls (when the host present went out before back-edge pacing), the wait and how far past its target it went;
         // with frame generation, the game's frame and how many were shown before it
@@ -434,6 +439,7 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
         vk_tmp_present_size((uint32_t)crop[2], (uint32_t)crop[3], t->d.width, t->d.height);
     else if (t) vk_tmp_present_size(t->d.width, t->d.height, t->d.width, t->d.height);
     vk_rfx_submitted(frame);       // Reflex: the frame's work is recorded (vk_reflex_frame.c)
+    vk_xell_submitted(frame);      // Intel XeLL: render submit markers (vk_xell.cpp)
     vk_exec_frame_log(t, frame);
     vk_mem_census(frame);
     if (vk_dump_armed) vk_dump_present(frame);

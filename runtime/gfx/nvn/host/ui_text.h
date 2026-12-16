@@ -48,7 +48,8 @@ typedef enum {
     UI_MENU_REFLEX, UI_MENU_REFLEX_DESC,         // values: off, on, on + boost
     UI_MENU_REFLEX_BOOST,
     UI_MENU_ANTILAG, UI_MENU_ANTILAG_DESC,       // values: off, on
-    UI_MENU_TEMPORAL, UI_MENU_TEMPORAL_DESC,     // values: off (the game's own), DLSS, FSR 3.1, FSR 4
+    UI_MENU_XELL, UI_MENU_XELL_DESC,             // values: off, on
+    UI_MENU_TEMPORAL, UI_MENU_TEMPORAL_DESC,     // values: off (the game's own), DLSS, FSR 3.1, FSR 4, XeSS
     UI_MENU_NOT_AVAILABLE,                       // note under the upscaler, frame generation engine, Reflex and Anti-Lag rows
     UI_MENU_VRAM_FULL,                           // note under the internal resolution: the GPU's memory is full
     UI_MENU_LIB_FETCHING,                        // the same rows while their library downloads: %s name, %d percent

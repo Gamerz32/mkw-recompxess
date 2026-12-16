@@ -383,8 +383,9 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     objects (the PE linker resolves in order: clang's profile runtime of --pgo gen on Windows)."""
     libs = " ".join([*(ld_libs or []), *target.link_libs])
     ffx_api = RUNTIME / "third_party/ffx_sdk"
+    xess_api = RUNTIME / "third_party/xess_sdk"
     inc = " ".join(
-        f"-isystem {d}" if d.is_relative_to(ffx_api) else f"-I{d}"
+        f"-isystem {d}" if d.is_relative_to(ffx_api) or d.is_relative_to(xess_api) else f"-I{d}"
         for d in sorted({RUNTIME} | {p.parent for p in RUNTIME.rglob("*.h")})
     )
     # the FidelityFX SDK's FSR 3 upscaler built into the Linux runtime (runtime/gfx/vk/exec/vk_ffxsdk_*.cpp)

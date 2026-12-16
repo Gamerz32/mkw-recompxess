@@ -12,8 +12,10 @@
 #include "cfg.h"
 #include "host.h"
 #include "vk_antilag.h"
+#include "vk_d3d12_bridge.h"
 #include "vk_reflex_frame.h"
 #include "vk_temporal.h"
+#include "vk_xell.h"
 #include "vk.h"
 #include "vk_defaults.h"
 #include "vk_gpu_check.h"
@@ -393,7 +395,7 @@ static int create_device(void) {
     vkEnumerateDeviceExtensionProperties(g_vk.phys, NULL, &ne, NULL);
     VkExtensionProperties *ep = calloc(ne ? ne : 1, sizeof *ep);
     vkEnumerateDeviceExtensionProperties(g_vk.phys, NULL, &ne, ep);
-    const char *ext[48];   // every optional extension at once nears 32
+    const char *ext[64];   // every optional extension at once plus NGX/XeSS/D3D12 interop
     uint32_t n_ext = 0;
     int has_compute_derivatives = 0;
     for (size_t i = 0; i < sizeof k_required_ext / sizeof *k_required_ext; i++) ext[n_ext++] = k_required_ext[i];
@@ -557,7 +559,7 @@ static int create_device(void) {
         gpl_link = tail;
         CHAIN(gpl, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT);
     }
-    vk_tmp_device_exts(g_vk.instance, g_vk.phys, ep, ne, ext, &n_ext, 48);   // NGX's (vk_temporal.c)
+    vk_tmp_device_exts(g_vk.instance, g_vk.phys, ep, ne, ext, &n_ext, 64);   // NGX/XeSS/D3D12 interop (vk_temporal.c)
     // NVIDIA Reflex (vk_reflex_frame.c): VK_NV_low_latency2, and VK_KHR_present_id so its markers name the presents.
     // Only when MKW_REFLEX is not off at start: with it the swapchain is made with latencyModeEnable, which changes
     // the driver's present path for every NVIDIA player (PR 462 review). Turned on later in the menu: after a restart.
@@ -565,14 +567,14 @@ static int create_device(void) {
     for (uint32_t i = 0; i < ne; i++)
         if (!strcmp(ep[i].extensionName, VK_NV_LOW_LATENCY_2_EXTENSION_NAME)) {
             g_vk.low_latency2_have = 1;
-            if (rfx_start && n_ext < 46)
+            if (rfx_start && n_ext < 62)
                 g_vk.low_latency2_spec = ep[i].specVersion, ext[n_ext++] = VK_NV_LOW_LATENCY_2_EXTENSION_NAME;
         }
     // AMD Anti-Lag 2 (vk_antilag.c): VK_AMD_anti_lag only with MKW_ANTILAG on at start, as Reflex's extension: RADV
     // implements it itself since Mesa 26.3, and what enabling it costs every AMD player's submits with the row off
     // was not measured (PR 1209 review). Turned on later in the menu: after a restart.
     g_vk.anti_lag_have = has_ext(ep, ne, VK_AMD_ANTI_LAG_EXTENSION_NAME);
-    if (!strcmp(cfg_value("MKW_ANTILAG"), "on") && n_ext < 46)
+    if (!strcmp(cfg_value("MKW_ANTILAG"), "on") && n_ext < 62)
         OPTIONAL_EXT(has_anti_lag, VK_AMD_ANTI_LAG_EXTENSION_NAME, antilag,
                      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD);
     // VK_KHR_present_id and present_wait as in main: only for what reads them (Reflex's markers, the vblank clock of
@@ -744,8 +746,10 @@ static int create_device(void) {
             .queueFamilyIndex = g_vk.clk_family, .queueCount = 1, .pQueuePriorities = &clk_prio};
     VkDeviceDeviceMemoryReportCreateInfoEXT *mr =
         vk_memreport_setup(has_ext(ep, ne, VK_EXT_DEVICE_MEMORY_REPORT_EXTENSION_NAME), ext, &n_ext, &tail);
-    if (mr) mr->pNext = &c->f2;
-    VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = mr ? (void *)mr : (void *)&c->f2,
+    void *f2_chain = &c->f2;
+    vk_tmp_device_features(g_vk.instance, g_vk.phys, &f2_chain);
+    if (mr) mr->pNext = f2_chain;
+    VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = mr ? (void *)mr : f2_chain,
                              .queueCreateInfoCount = nqi,
                              .pQueueCreateInfos = qi, .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext};
     vk_guard_gpu_ok();
@@ -884,9 +888,11 @@ static void destroy_all(void) {
     gfx_window_release_vk();
     vk_rfx_shutdown();
     vk_al_shutdown();
+    vk_xell_shutdown();
     vk_pstate_shutdown();
     if (g_vk.device) vkDeviceWaitIdle(g_vk.device);
     if (g_vk.device) vk_astc_release(), vk_crumbs_release(), vk_tmp_shutdown();
+    vk_d3d12_shutdown();
     if (g_vk.timeline) vkDestroySemaphore(g_vk.device, g_vk.timeline, NULL);
     vk_headroom_stop();
     vk_sparse_shutdown();   // before the texture pool: tile blocks may be in its free space (vk_sparse.c)
@@ -911,7 +917,7 @@ int vk_init(void) {
         memset(&g_vk, 0, sizeof g_vk);
         if (create_instance() && pick_device() && create_device())
             g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_mem_prio_start(), vk_tmp_device_init(),
-            vk_rfx_init(g_vk.low_latency2_spec), vk_al_init(), vk_pstate_init(g_vk.phys);
+            vk_rfx_init(g_vk.low_latency2_spec), vk_al_init(), vk_xell_init(), vk_pstate_init(g_vk.phys);
         else destroy_all();
     }
     int ok = g_ready;
