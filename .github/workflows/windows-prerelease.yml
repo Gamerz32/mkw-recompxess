@@ -1,0 +1,57 @@
+name: Windows Pre-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to upload the Windows x64 zip to (e.g. v0.1.26-xess.1)"
+        required: true
+        default: "v0.1.26-xess.1"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build cmake p7zip-full ccache
+      - uses: astral-sh/setup-uv@v5
+      - name: Cache build/win
+        uses: actions/cache@v4
+        with:
+          path: build/win
+          key: windeps-${{ hashFiles('tools/build/windeps.py') }}
+      - name: Cache dist downloads
+        uses: actions/cache@v4
+        with:
+          path: build/dist/dl
+          key: dist-dl-windows-${{ hashFiles('tools/build/dist.py') }}
+          restore-keys: dist-dl-windows-
+      - name: Fetch llvm-mingw and Windows deps
+        run: uv run --no-dev tools/build/windeps.py
+      - name: Build Windows runtime (mkw.exe)
+        run: uv run --no-dev tools/build/build.py --target windows --dist --runtime-only
+      - name: Pack Windows setup tools
+        run: uv run --no-dev tools/build/dist.py --target windows
+      - name: Pack Windows release zip
+        run: |
+          VER="${{ inputs.tag }}"
+          VER="${VER#v}"
+          uv run --no-dev tools/build/release.py --target windows --version "$VER"
+      - name: Upload zip to pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.tag }}" build/release/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: build/release/*.zip
+          retention-days: 7
