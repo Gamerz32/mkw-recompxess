@@ -707,6 +707,16 @@ msgstr ""
 "Починає кожен кадр так пізно, як дозволяє GPU, щоб натискання швидше з'являлися на екрані. Лише "
 "GPU AMD Radeon."
 
+msgctxt "UI_MENU_XELL"
+msgid "Intel XeLL"
+msgstr ""
+
+msgctxt "UI_MENU_XELL_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. Intel "
+"Arc GPUs, or paired with XeSS Frame Generation on Windows."
+msgstr ""
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "ШІ-масштабування"

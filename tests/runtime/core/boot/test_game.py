@@ -43,6 +43,8 @@ static void lat_mark(const char *s) { (void)s; }
 static void vk_rfx_frame_start(uint64_t id) { (void)id; }
 static void vk_rfx_frame_end(void) {}
 static void vk_al_frame_start(uint64_t id) { (void)id; }
+static void vk_xell_frame_start(uint64_t id) { (void)id; }
+static void vk_xell_frame_end(uint64_t id) { (void)id; }
 static uint64_t vk_be_next_frame_id(void) { return 0; }
 static void frame_trace(uint64_t obj, uint64_t t0) { (void)obj, (void)t0; }
 static void speed_note(int interval) { (void)interval; }

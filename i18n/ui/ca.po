@@ -710,6 +710,16 @@ msgstr ""
 "Comença cada fotograma tan tard com la GPU ho permet, perquè el que prems arribi abans a la "
 "pantalla. Només GPU AMD Radeon."
 
+msgctxt "UI_MENU_XELL"
+msgid "Intel XeLL"
+msgstr ""
+
+msgctxt "UI_MENU_XELL_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. Intel "
+"Arc GPUs, or paired with XeSS Frame Generation on Windows."
+msgstr ""
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "Escalat amb IA"

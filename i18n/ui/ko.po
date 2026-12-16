@@ -663,6 +663,16 @@ msgid ""
 "Radeon GPUs only."
 msgstr "GPU가 허용하는 한 늦게 각 프레임을 시작해 입력이 화면에 더 빨리 반영됩니다. AMD Radeon GPU 전용."
 
+msgctxt "UI_MENU_XELL"
+msgid "Intel XeLL"
+msgstr ""
+
+msgctxt "UI_MENU_XELL_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. Intel "
+"Arc GPUs, or paired with XeSS Frame Generation on Windows."
+msgstr ""
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "AI 업스케일링"

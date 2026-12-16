@@ -100,7 +100,7 @@ def test_fetch_good_bad_and_kept(server, monkeypatch, tmp_path, capsys):
 def test_shipped_table_is_well_formed():
     libs = load_libs()
     rows = libs.table()
-    assert {r.feature for r in rows} == {"dlss", "dlssg", "fsr3", "fsr3fg", "renhdrum", "gamepads"}
+    assert {r.feature for r in rows} == {"dlss", "dlssg", "fsr3", "fsr3fg", "xess", "xefg", "xell", "renhdrum", "gamepads"}
     for r in rows:
         assert r.url.startswith("https://") and len(r.sha256) == 64 and r.size > 0
 
